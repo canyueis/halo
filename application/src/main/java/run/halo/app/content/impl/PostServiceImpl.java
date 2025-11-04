@@ -62,14 +62,17 @@ public class PostServiceImpl extends AbstractContentService implements PostServi
     private final CounterService counterService;
     private final UserService userService;
     private final CategoryService categoryService;
+    private final run.halo.app.extension.search.SearchIndexService searchIndexService;
 
     public PostServiceImpl(ReactiveExtensionClient client, CounterService counterService,
-        UserService userService, CategoryService categoryService) {
+        UserService userService, CategoryService categoryService,
+        org.springframework.beans.factory.ObjectProvider<run.halo.app.extension.search.SearchIndexService> searchIndexServiceProvider) {
         super(client);
         this.client = client;
         this.counterService = counterService;
         this.userService = userService;
         this.categoryService = categoryService;
+        this.searchIndexService = searchIndexServiceProvider.getIfAvailable();
     }
 
     @Override
@@ -349,7 +352,7 @@ public class PostServiceImpl extends AbstractContentService implements PostServi
                     .flatMap(contentRequest -> draftContent(baseSnapshot, contentRequest))
                     .flatMap(content -> {
                         post.getSpec().setHeadSnapshot(content.getSnapshotName());
-                        return publishPostWithRetry(post);
+                        return publishAndIndex(post);
                     });
             });
     }
@@ -415,5 +418,16 @@ public class PostServiceImpl extends AbstractContentService implements PostServi
                     .retryWhen(Retry.backoff(8, Duration.ofMillis(100))
                         .filter(OptimisticLockingFailureException.class::isInstance))
             );
+    }
+
+    // after publish, update external search index if available
+    private Mono<Post> publishAndIndex(Post post) {
+        return publishPostWithRetry(post)
+            .flatMap(p -> {
+                if (searchIndexService != null) {
+                    return searchIndexService.indexPost(p).thenReturn(p);
+                }
+                return Mono.just(p);
+            });
     }
 }

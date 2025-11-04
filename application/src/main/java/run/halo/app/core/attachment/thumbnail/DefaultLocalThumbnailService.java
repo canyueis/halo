@@ -58,10 +58,14 @@ class DefaultLocalThumbnailService implements LocalThumbnailService, DisposableB
 
     private final AttachmentProperties.ThumbnailProperties thumbnailProperties;
 
+    private final run.halo.app.cache.CacheInvalidationPublisher cacheInvalidationPublisher;
+
     public DefaultLocalThumbnailService(AttachmentRootGetter attachmentRootGetter,
-        HaloProperties haloProperties) {
+        HaloProperties haloProperties,
+        org.springframework.beans.factory.ObjectProvider<run.halo.app.cache.CacheInvalidationPublisher> cacheInvalidationPublisher) {
         this.attachmentRootGetter = attachmentRootGetter;
         this.thumbnailProperties = haloProperties.getAttachment().getThumbnail();
+        this.cacheInvalidationPublisher = cacheInvalidationPublisher.getIfAvailable();
         var concurrentThreads = this.thumbnailProperties.getConcurrentThreads();
         if (concurrentThreads == null || concurrentThreads < 1) {
             concurrentThreads = DEFAULT_GENERATION_CONCURRENT_THREADS;
@@ -130,6 +134,17 @@ class DefaultLocalThumbnailService implements LocalThumbnailService, DisposableB
                 var deleted = Files.deleteIfExists(thumbnailPath.get());
                 if (deleted) {
                     log.info("Deleted thumbnail: {} for {}", thumbnailPath.get(), source);
+                    // publish thumbnail deletion to other instances so they can clear in-memory
+                    // generation tracking if needed
+                    try {
+                        var attachmentRoot = this.attachmentRootGetter.get();
+                        var relativize = attachmentRoot.relativize(source).toString();
+                        if (cacheInvalidationPublisher != null) {
+                            cacheInvalidationPublisher.publishThumbnailDelete(relativize + ":" + size.name());
+                        }
+                    } catch (Exception ignored) {
+                        // best-effort publish; ignore failures
+                    }
                 }
             } catch (IOException e) {
                 // Ignore the error

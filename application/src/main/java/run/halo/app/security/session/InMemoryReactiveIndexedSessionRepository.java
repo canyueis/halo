@@ -1,5 +1,8 @@
 package run.halo.app.security.session;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import java.time.Duration;
@@ -17,6 +20,7 @@ import org.springframework.session.Session;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+@ConditionalOnProperty(name = "halo.session.store", havingValue = "inmemory", matchIfMissing = true)
 public class InMemoryReactiveIndexedSessionRepository extends ReactiveMapSessionRepository
     implements ReactiveIndexedSessionRepository<MapSession>, DisposableBean {
 

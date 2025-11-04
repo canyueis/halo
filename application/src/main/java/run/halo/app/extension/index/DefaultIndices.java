@@ -63,7 +63,13 @@ class DefaultIndices<E extends Extension> implements Indices<E> {
         // get primary key
         var primaryKey = extension.getMetadata().getName();
         var lock = Objects.requireNonNull(
-            lockCache.get(primaryKey, pk -> new ReentrantReadWriteLock())
+            lockCache.get(primaryKey, pk -> {
+                var provider = run.halo.app.lock.DistributedLockProviderHolder.get();
+                if (provider != null) {
+                    return provider.getLock(pk);
+                }
+                return new ReentrantReadWriteLock();
+            })
         ).writeLock();
         var ops = new ArrayList<TransactionalOperation>();
         lock.lock();

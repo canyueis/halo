@@ -1,0 +1,68 @@
+version: '3.8'
+services:
+  redis:
+    image: redis:7
+    container_name: halo-smoke-redis
+    ports:
+      - 6379:6379
+
+  halo:
+    image: halo-smoke:local
+    container_name: halo-smoke-halo
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/halo
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=halo
+      - SPRING_REDIS_HOST=redis
+      - SPRING_REDIS_PORT=6379
+      - halo.session.store=redis
+      - HALO_SESSION_STORE=redis
+      - HALO_SEARCH_BACKEND=elasticsearch
+    ports:
+      - 8090:8090
+    stdin_open: true
+    tty: true
+    depends_on:
+      - redis
+      - mysql
+  halo2:
+    image: halo-smoke:local
+    container_name: halo-smoke-halo2
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/halo
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=halo
+      - SPRING_REDIS_HOST=redis
+      - SPRING_REDIS_PORT=6379
+      - halo.session.store=redis
+      - HALO_SESSION_STORE=redis
+      - HALO_SEARCH_BACKEND=elasticsearch
+    ports:
+      - 8091:8090
+    stdin_open: true
+    tty: true
+    depends_on:
+      - redis
+      - mysql
+  mysql:
+    image: mysql:8.1.0
+    container_name: mysql
+    restart: on-failure:3
+    command: 
+      - --default-authentication-plugin=caching_sha2_password
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      - --explicit_defaults_for_timestamp=true
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - 3306:3306
+    environment:
+      - MYSQL_ROOT_PASSWORD=halo
+      - MYSQL_DATABASE=halo
+
+# Note: This compose file builds the Halo image from repo root Dockerfile. It is intended for local
+# smoke testing. For production use, build a proper image and secure the services.

@@ -111,6 +111,18 @@ dependencies {
     runtimeOnly 'org.webjars.npm:normalize.css:8.0.1'
 }
 
+// Redis & Spring Session & Elasticsearch for distributed deployments
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis-reactive'
+    implementation 'org.springframework.session:spring-session-data-redis'
+    implementation 'org.springframework.boot:spring-boot-starter-data-elasticsearch'
+}
+
+// Redisson for distributed locks
+dependencies {
+    implementation 'org.redisson:redisson-spring-boot-starter:3.17.7'
+}
+
 tasks.register('createChecksums', Checksum) {
     dependsOn tasks.named('bootJar')
     inputFiles.setFrom(layout.buildDirectory.files('libs'))

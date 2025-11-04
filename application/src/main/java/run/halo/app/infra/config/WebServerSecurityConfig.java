@@ -6,6 +6,9 @@ import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.env.Environment;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.session.SessionProperties;
 import org.springframework.boot.autoconfigure.web.ServerProperties;
 import org.springframework.context.annotation.Bean;
@@ -117,12 +120,36 @@ public class WebServerSecurityConfig {
     }
 
     @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean(org.springframework.session.ReactiveSessionRepository.class)
     public ReactiveIndexedSessionRepository<MapSession> reactiveSessionRepository(
         SessionProperties sessionProperties,
-        ServerProperties serverProperties) {
+        ServerProperties serverProperties,
+        org.springframework.beans.factory.ObjectProvider<org.springframework.session.ReactiveSessionRepository> redisRepoProvider) {
+        // decide store type via property halo.session.store (inmemory | redis)
+        String store = "inmemory";
+        var env = System.getProperty("halo.session.store");
+        if (env != null) {
+            store = env;
+        }
+
         var repository = new InMemoryReactiveIndexedSessionRepository(new ConcurrentHashMap<>());
         var timeout = sessionProperties.determineTimeout(
             () -> serverProperties.getReactive().getSession().getTimeout());
+
+        if ("redis".equalsIgnoreCase(store)) {
+            var redisRepo = redisRepoProvider.getIfAvailable();
+            if (redisRepo != null) {
+                // configure timeout if the repository has such a method (best-effort via reflection)
+                try {
+                    var method = redisRepo.getClass().getMethod("setDefaultMaxInactiveInterval", int.class);
+                    method.invoke(redisRepo, (int) timeout.getSeconds());
+                } catch (Exception ignore) {
+                    // ignore if method not present
+                }
+                return (ReactiveIndexedSessionRepository<MapSession>) redisRepo;
+            }
+        }
+
         repository.setDefaultMaxInactiveInterval(timeout);
         return repository;
     }

@@ -14,7 +14,11 @@ import reactor.core.publisher.Mono;
  * @author johnniang
  * @since 2.20.0
  */
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
 @Component
+@ConditionalOnProperty(name = "halo.reset-token.store", havingValue = "inmemory", matchIfMissing = true)
 public class InMemoryResetTokenRepository implements ResetTokenRepository {
 
     /**

@@ -51,10 +51,13 @@ public class TemplateEngineManager {
 
     private final ThemeResolver themeResolver;
 
+    private final run.halo.app.cache.CacheInvalidationPublisher cacheInvalidationPublisher;
+
     public TemplateEngineManager(ThymeleafProperties thymeleafProperties,
         ExternalUrlSupplier externalUrlSupplier,
         PluginManager pluginManager, ObjectProvider<ITemplateResolver> templateResolvers,
-        ObjectProvider<IDialect> dialects, ThemeResolver themeResolver) {
+        ObjectProvider<IDialect> dialects, ThemeResolver themeResolver,
+        ObjectProvider<run.halo.app.cache.CacheInvalidationPublisher> cacheInvalidationPublisher) {
         this.thymeleafProperties = thymeleafProperties;
         this.externalUrlSupplier = externalUrlSupplier;
         this.pluginManager = pluginManager;
@@ -62,6 +65,7 @@ public class TemplateEngineManager {
         this.dialects = dialects;
         this.themeResolver = themeResolver;
         engineCache = new ConcurrentLruCache<>(CACHE_SIZE_LIMIT, this::templateEngineGenerator);
+        this.cacheInvalidationPublisher = cacheInvalidationPublisher.getIfAvailable();
     }
 
     public ISpringWebFluxTemplateEngine getTemplateEngine(ThemeContext theme) {
@@ -72,6 +76,11 @@ public class TemplateEngineManager {
     public Mono<Void> clearCache(String themeName) {
         return themeResolver.getThemeContext(themeName)
             .doOnNext(themeContext -> engineCache.remove(buildCacheKey(themeContext)))
+            .doOnNext(ignored -> {
+                if (cacheInvalidationPublisher != null) {
+                    cacheInvalidationPublisher.publishTemplateClear(themeName);
+                }
+            })
             .then();
     }
 
